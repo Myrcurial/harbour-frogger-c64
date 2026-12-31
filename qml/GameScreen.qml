@@ -197,8 +197,19 @@ Rectangle {
     }
 
     function onStepEvent(event) {
-        if (event === "car") say("death")
+        if (event === "car" || event === "lost") say("death")
         else if (event === "water" || event === "edge") say("splash")
+        else if (event === "home") say("point")
+        else if (event === "level") say("level")
+        if (state.over) beginGameOver()
+    }
+
+    // The last life is gone: bank the score as best, sound the game over, and
+    // hand off to the high-score / credit flow that already ends an arcade run.
+    function beginGameOver() {
+        if (state.score > state.best) state.best = state.score
+        say("over")
+        beginScoreEntry(state.score)
     }
     Timer {
         interval: 16

@@ -112,6 +112,34 @@ Item {
             game.scoresSave.disconnect(scoreCatcher)
         }
 
+        function test_reaching_home_scores_and_respawns() {
+            reset()
+            var played = []
+            var catcher = function (name) { played.push(name) }
+            game.sound.connect(catcher)
+            game.state.frogRow = 11
+            game.state.frogCol = 6
+            game.tick()
+            verify(game.state.homes[2])
+            compare(game.state.score, 50)
+            compare(game.state.frogRow, 0)
+            compare(played.length, 1)
+            compare(played[0], "point")
+            game.sound.disconnect(catcher)
+        }
+
+        function test_last_life_ends_the_game() {
+            reset()
+            game.state.lives = 1
+            game.state.frogRow = 7
+            game.state.frogCol = 6
+            game.state.frogDrift = 300
+            game.tick()
+            verify(game.state.over)
+            compare(game.state.lives, 0)
+            verify(game.arcadeMode !== "playing")
+        }
+
         function test_screenshot() {
             reset()
             function capture(file) {

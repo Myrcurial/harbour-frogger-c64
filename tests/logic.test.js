@@ -2,7 +2,7 @@ const assert = require("assert")
 const fs = require("fs")
 const path = require("path")
 const source = fs.readFileSync(path.join(__dirname, "../qml/js/logic.js"), "utf8").replace(".pragma library", "")
-const L = new Function(source + "; return { createGame, resetGame, hop, frogX, frogY, restore, laneAt, makeHomes, clampInt, step, die, serialize, spawnTraffic, spawnEntities, entityX, KIND_W, KIND_H, WIDTH, HEIGHT, COLS, ROWS, CELL_W, ROW_H, START_ROW, HOME_ROW, MEDIAN_ROW, ROAD_FIRST, ROAD_LAST, RIVER_FIRST, RIVER_LAST, FROG_W, FROG_H, START_COL, HOMES, HOME_COLS, LANES }")()
+const L = new Function(source + "; return { createGame, resetGame, hop, frogX, frogY, restore, laneAt, makeHomes, clampInt, step, die, serialize, spawnTraffic, spawnEntities, entityX, respawnFrog, speedMul, allHomesFilled, completeLevel, KIND_W, KIND_H, WIDTH, HEIGHT, COLS, ROWS, CELL_W, ROW_H, START_ROW, HOME_ROW, MEDIAN_ROW, ROAD_FIRST, ROAD_LAST, RIVER_FIRST, RIVER_LAST, FROG_W, FROG_H, START_COL, HOMES, HOME_COLS, HOME_POINTS, LEVEL_BONUS, SPEED_STEP, SPEED_CAP, LANES }")()
 
 // --- fresh game shape ---
 let game = L.createGame()
@@ -185,5 +185,67 @@ const revived = L.restore(JSON.stringify(L.serialize(game)))
 assert.strictEqual(revived.traffic.length, game.traffic.length)
 assert.strictEqual(revived.entities.length, game.entities.length)
 assert.strictEqual(revived.frogDrift, 0)
+
+// --- die spends a life and ends the game at zero ---
+game = L.createGame()
+game.lives = 1
+assert.strictEqual(L.die(game, "car"), "car")
+assert.strictEqual(game.lives, 0)
+assert.strictEqual(game.over, true)
+assert.strictEqual(game.frogRow, L.START_ROW)
+assert.strictEqual(L.step(game, 0.016), "", "an over game no longer steps")
+
+// --- reaching an open home slot scores, fills the slot and respawns ---
+game = L.createGame()
+game.frogRow = L.HOME_ROW
+game.frogCol = L.HOME_COLS[2]
+assert.strictEqual(L.step(game, 0.016), "home")
+assert.strictEqual(game.homes[2], true)
+assert.strictEqual(game.score, L.HOME_POINTS)
+assert.strictEqual(game.frogRow, L.START_ROW)
+assert.strictEqual(game.over, false)
+
+// --- a filled slot or a gap on the home row is fatal ---
+game = L.createGame()
+game.frogRow = L.HOME_ROW
+game.frogCol = L.HOME_COLS[0]
+game.homes[0] = true
+assert.strictEqual(L.step(game, 0.016), "lost")
+assert.strictEqual(game.lives, 2)
+game = L.createGame()
+game.frogRow = L.HOME_ROW
+game.frogCol = 0
+assert.strictEqual(L.step(game, 0.016), "lost")
+assert.strictEqual(game.lives, 2)
+
+// --- clearing the last home completes the level ---
+game = L.createGame()
+game.homes = [true, true, true, true, false]
+game.score = 200
+game.frogRow = L.HOME_ROW
+game.frogCol = L.HOME_COLS[4]
+assert.strictEqual(L.step(game, 0.016), "level")
+assert.strictEqual(game.level, 2)
+assert.strictEqual(game.homes.filter(Boolean).length, 0)
+assert.strictEqual(game.score, 200 + L.HOME_POINTS + L.LEVEL_BONUS)
+assert.strictEqual(game.frogRow, L.START_ROW)
+
+// --- speedMul scales with level and caps out ---
+assert.strictEqual(L.speedMul(1), 1.0)
+assert.ok(L.speedMul(2) > 1.0)
+assert.ok(L.speedMul(3) > L.speedMul(2))
+assert.strictEqual(L.speedMul(99), L.SPEED_CAP)
+
+// --- a higher level scrolls traffic further in the same dt ---
+game = L.createGame()
+const slowBefore = game.traffic[0].scroll
+L.step(game, 0.5)
+const slowDelta = Math.abs(game.traffic[0].scroll - slowBefore)
+game = L.createGame()
+game.level = 5
+const fastBefore = game.traffic[0].scroll
+L.step(game, 0.5)
+const fastDelta = Math.abs(game.traffic[0].scroll - fastBefore)
+assert.ok(fastDelta > slowDelta, "level 5 traffic outpaces level 1 traffic")
 
 console.log("logic: all checks passed")

@@ -26,6 +26,16 @@ var START_COL = 6
 var HOMES = 5
 var HOME_COLS = [2, 4, 6, 8, 10]
 
+// --- Scoring and progression ------------------------------------------------
+// Reaching an open home slot is worth HOME_POINTS; clearing all five completes
+// the level for LEVEL_BONUS. Each level past the first scales traffic speed by
+// SPEED_STEP up to SPEED_CAP, so the court gets harder without becoming
+// impossible. First-pass values, like the lane tuning above.
+var HOME_POINTS = 50
+var LEVEL_BONUS = 250
+var SPEED_STEP = 0.12
+var SPEED_CAP = 2.0
+
 // --- Traffic entities ------------------------------------------------------
 // Pixel size per traffic kind. A car is short, a truck runs longer, and a log
 // is the widest thing on the river — the frog rides logs, so they are generous.
@@ -166,28 +176,58 @@ function hop(game, dRow, dCol) {
     return true
 }
 
-// Put the frog back at the start after a death and name the cause. Lives,
-// scoring and game-over hang off this in a later phase; for now a death is a
-// clean respawn so the core loop stays playable.
-function die(game, cause) {
+// Put the frog back at the start without touching lives or score. Used after a
+// successful home visit and after a level is cleared.
+function respawnFrog(game) {
     game.frogRow = START_ROW
     game.frogCol = START_COL
     game.frogDrift = 0
+}
+
+// Traffic speed multiplier for a level. Level 1 runs at base speed; every level
+// after that is SPEED_STEP faster, capped at SPEED_CAP.
+function speedMul(level) {
+    var mul = 1 + (Math.max(1, level) - 1) * SPEED_STEP
+    return mul > SPEED_CAP ? SPEED_CAP : mul
+}
+
+function allHomesFilled(game) {
+    for (var i = 0; i < game.homes.length; i++) if (!game.homes[i]) return false
+    return true
+}
+
+// Clearing every home slot advances the level: reset the slots, pay the bonus
+// and send the frog back to the start. Traffic speeds up via speedMul.
+function completeLevel(game) {
+    game.level += 1
+    game.homes = makeHomes()
+    game.score += LEVEL_BONUS
+    respawnFrog(game)
+}
+
+// Put the frog back at the start after a death, spend a life, and end the game
+// once the last life is gone. Returns the cause so the view can pick a sound.
+function die(game, cause) {
+    game.lives = Math.max(0, (game.lives || 0) - 1)
+    respawnFrog(game)
+    if (game.lives <= 0) game.over = true
     return cause
 }
 
 // Advance traffic by dt seconds and resolve the frog against its lane. Returns
-// an event name: "" while the frog is safe, otherwise the cause of death
-// ("car", "water" or "edge"). The frog is respawned on death so the next tick
-// starts clean.
+// an event name: "" while the frog is safe, "home" or "level" when the frog
+// fills a slot, otherwise the cause of death ("car", "water", "edge" or
+// "lost"). Traffic speed scales with the level via speedMul. The frog is
+// respawned on death so the next tick starts clean.
 function step(game, dt) {
     if (!game || game.over) return ""
     var traffic = game.traffic || []
     var i, s, t
+    var mul = speedMul(game.level)
     for (i = 0; i < traffic.length; i++) {
         t = traffic[i]
         var track = t.gap * t.count
-        t.scroll = (t.scroll + t.speed * dt) % track
+        t.scroll = (t.scroll + t.speed * mul * dt) % track
         if (t.scroll < 0) t.scroll += track
     }
     var lane = laneAt(game.frogRow)
@@ -218,13 +258,27 @@ function step(game, dt) {
             if (rider) break
         }
         if (rider) {
-            game.frogDrift = (game.frogDrift || 0) + rider.speed * dt
+            game.frogDrift = (game.frogDrift || 0) + rider.speed * mul * dt
             rx = frogX(game)
         }
         // Carried off the court by a log, or standing in open water.
         if (rx + FROG_W < 0 || rx > WIDTH) return die(game, "edge")
         if (!rider) return die(game, "water")
         return ""
+    }
+    if (lane.type === "home") {
+        var idx = HOME_COLS.indexOf(game.frogCol)
+        if (idx >= 0 && !game.homes[idx]) {
+            game.homes[idx] = true
+            game.score += HOME_POINTS
+            if (allHomesFilled(game)) {
+                completeLevel(game)
+                return "level"
+            }
+            respawnFrog(game)
+            return "home"
+        }
+        return die(game, "lost")
     }
     return ""
 }
