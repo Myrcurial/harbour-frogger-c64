@@ -26,23 +26,31 @@ var START_COL = 6
 var HOMES = 5
 var HOME_COLS = [2, 4, 6, 8, 10]
 
+// --- Traffic entities ------------------------------------------------------
+// Pixel size per traffic kind. A car is short, a truck runs longer, and a log
+// is the widest thing on the river — the frog rides logs, so they are generous.
+var KIND_W = { car: 40, truck: 66, log: 100 }
+var KIND_H = { car: 18, truck: 22, log: 20 }
+
 // --- Lanes ------------------------------------------------------------------
 // Per-lane tuning lives here so balance is in one place. Signed speed is
-// pixels/second (negative = leftward). Movement, wrapping and collision are
-// added by the core-loop phase; the layout is declared now so the board can
-// render and the fairness knobs stay together.
+// pixels/second (negative = leftward). gap is the distance between successive
+// entities' left edges and count is how many share the lane; the lane track is
+// gap * count, kept longer than the court so an entity wraps off one side and
+// back on without a visible seam. Speeds, gaps and counts are first-pass
+// values — fairness tuning is a later phase.
 var LANES = [
     { row: 0,  type: "start" },
-    { row: 1,  type: "road",  speed: -70,  kind: "car",   color: "#d4453b" },
-    { row: 2,  type: "road",  speed: 90,   kind: "car",   color: "#d4c345" },
-    { row: 3,  type: "road",  speed: -110, kind: "truck", color: "#45d4d4" },
-    { row: 4,  type: "road",  speed: 80,   kind: "car",   color: "#d445d4" },
-    { row: 5,  type: "road",  speed: -95,  kind: "car",   color: "#8fd445" },
+    { row: 1,  type: "road",  speed: -70,  kind: "car",   color: "#d4453b", gap: 124, count: 5 },
+    { row: 2,  type: "road",  speed: 90,   kind: "car",   color: "#d4c345", gap: 116, count: 6 },
+    { row: 3,  type: "road",  speed: -110, kind: "truck", color: "#45d4d4", gap: 176, count: 4 },
+    { row: 4,  type: "road",  speed: 80,   kind: "car",   color: "#d445d4", gap: 124, count: 5 },
+    { row: 5,  type: "road",  speed: -95,  kind: "car",   color: "#8fd445", gap: 116, count: 6 },
     { row: 6,  type: "median" },
-    { row: 7,  type: "river", speed: 45,   kind: "log",   color: "#7a5230" },
-    { row: 8,  type: "river", speed: -55,  kind: "log",   color: "#8f623a" },
-    { row: 9,  type: "river", speed: 50,   kind: "log",   color: "#7a5230" },
-    { row: 10, type: "river", speed: -48,  kind: "log",   color: "#8f623a" },
+    { row: 7,  type: "river", speed: 45,   kind: "log",   color: "#7a5230", gap: 150, count: 4 },
+    { row: 8,  type: "river", speed: -55,  kind: "log",   color: "#8f623a", gap: 156, count: 4 },
+    { row: 9,  type: "river", speed: 50,   kind: "log",   color: "#7a5230", gap: 150, count: 4 },
+    { row: 10, type: "river", speed: -48,  kind: "log",   color: "#8f623a", gap: 156, count: 4 },
     { row: 11, type: "home" }
 ]
 
@@ -57,10 +65,59 @@ function makeHomes() {
     return homes
 }
 
+// Build the live traffic for a fresh game: one entry per moving lane, each
+// carrying the static lane shape plus a scroll offset that step() advances.
+// The opening offset staggers lanes by row so traffic does not all cross in
+// lockstep. Traffic is re-derived, never restored, so a reload restarts the
+// stream cleanly.
+function spawnTraffic() {
+    var traffic = []
+    for (var i = 0; i < LANES.length; i++) {
+        var lane = LANES[i]
+        if (lane.type !== "road" && lane.type !== "river") continue
+        traffic.push({
+            row: lane.row,
+            scroll: (lane.row * 53) % (lane.gap * lane.count),
+            speed: lane.speed,
+            kind: lane.kind,
+            color: lane.color,
+            gap: lane.gap,
+            count: lane.count,
+            ew: KIND_W[lane.kind]
+        })
+    }
+    return traffic
+}
+
+// Flat render list: one descriptor per entity, each holding a live reference to
+// its lane so the view can read the lane's current scroll. Built once per game;
+// the Repeater model stays stable while step() mutates scroll in place.
+function spawnEntities(traffic) {
+    var entities = []
+    for (var i = 0; i < traffic.length; i++) {
+        var lane = traffic[i]
+        for (var s = 0; s < lane.count; s++) {
+            entities.push({ lane: lane, slot: s })
+        }
+    }
+    return entities
+}
+
+// Left-edge x of one entity in a lane, wrapped onto the lane track. step()
+// keeps the scroll in [0, track), so the negative guard is belt-and-braces.
+function entityX(lane, slot) {
+    var track = lane.gap * lane.count
+    var x = (slot * lane.gap + lane.scroll) % track
+    if (x < 0) x += track
+    return x
+}
+
 function createGame() {
+    var traffic = spawnTraffic()
     return {
         frogRow: START_ROW,
         frogCol: START_COL,
+        frogDrift: 0,
         homes: makeHomes(),
         lives: 3,
         level: 1,
@@ -68,7 +125,9 @@ function createGame() {
         best: 0,
         over: false,
         muted: false,
-        phosphor: false
+        phosphor: false,
+        traffic: traffic,
+        entities: spawnEntities(traffic)
     }
 }
 
@@ -82,18 +141,20 @@ function resetGame(oldGame) {
     return game
 }
 
-// Screen position of the frog's top-left corner, in court coordinates.
+// Screen position of the frog's top-left corner, in court coordinates. The
+// drift is added so a frog carried by a log slides smoothly instead of snapping
+// cell to cell.
 function frogX(game) {
-    return game.frogCol * CELL_W + (CELL_W - FROG_W) / 2
+    return game.frogCol * CELL_W + (CELL_W - FROG_W) / 2 + (game.frogDrift || 0)
 }
 
 function frogY(game) {
     return HEIGHT - (game.frogRow + 1) * ROW_H + (ROW_H - FROG_H) / 2
 }
 
-// Hop the frog one square in (dRow, dCol); +dRow is toward the homes.
-// Returns true when the hop was applied. This is the raw move only — edge
-// and collision death, and riding logs, arrive with the core-loop phase.
+// Hop the frog one square in (dRow, dCol); +dRow is toward the homes. Returns
+// true when the hop was applied. A fresh hop lands on the grid, so any drift
+// picked up from a log is cleared.
 function hop(game, dRow, dCol) {
     if (!game || game.over) return false
     var row = game.frogRow + dRow
@@ -101,14 +162,89 @@ function hop(game, dRow, dCol) {
     if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return false
     game.frogRow = row
     game.frogCol = col
+    game.frogDrift = 0
     return true
 }
 
-// Placeholder for the core-loop phase: will advance traffic and logs and
-// resolve collisions. Returns an event name, or "" when nothing happened.
+// Put the frog back at the start after a death and name the cause. Lives,
+// scoring and game-over hang off this in a later phase; for now a death is a
+// clean respawn so the core loop stays playable.
+function die(game, cause) {
+    game.frogRow = START_ROW
+    game.frogCol = START_COL
+    game.frogDrift = 0
+    return cause
+}
+
+// Advance traffic by dt seconds and resolve the frog against its lane. Returns
+// an event name: "" while the frog is safe, otherwise the cause of death
+// ("car", "water" or "edge"). The frog is respawned on death so the next tick
+// starts clean.
 function step(game, dt) {
     if (!game || game.over) return ""
+    var traffic = game.traffic || []
+    var i, s, t
+    for (i = 0; i < traffic.length; i++) {
+        t = traffic[i]
+        var track = t.gap * t.count
+        t.scroll = (t.scroll + t.speed * dt) % track
+        if (t.scroll < 0) t.scroll += track
+    }
+    var lane = laneAt(game.frogRow)
+    if (!lane) return ""
+    if (lane.type === "road") {
+        var fx = frogX(game)
+        for (i = 0; i < traffic.length; i++) {
+            t = traffic[i]
+            if (t.row !== game.frogRow) continue
+            for (s = 0; s < t.count; s++) {
+                var ex = entityX(t, s)
+                if (fx < ex + t.ew && ex < fx + FROG_W) return die(game, "car")
+            }
+        }
+        return ""
+    }
+    if (lane.type === "river") {
+        var rx = frogX(game)
+        var center = rx + FROG_W / 2
+        var rider = null
+        for (i = 0; i < traffic.length; i++) {
+            t = traffic[i]
+            if (t.row !== game.frogRow) continue
+            for (s = 0; s < t.count; s++) {
+                var lx = entityX(t, s)
+                if (center >= lx && center <= lx + t.ew) { rider = t; break }
+            }
+            if (rider) break
+        }
+        if (rider) {
+            game.frogDrift = (game.frogDrift || 0) + rider.speed * dt
+            rx = frogX(game)
+        }
+        // Carried off the court by a log, or standing in open water.
+        if (rx + FROG_W < 0 || rx > WIDTH) return die(game, "edge")
+        if (!rider) return die(game, "water")
+        return ""
+    }
     return ""
+}
+
+// The subset of the game worth persisting. Traffic, entities and drift are
+// ephemeral — a restored game rebuilds them fresh — so they stay out of the
+// saved blob.
+function serialize(game) {
+    return {
+        frogRow: game.frogRow,
+        frogCol: game.frogCol,
+        homes: game.homes,
+        lives: game.lives,
+        level: game.level,
+        score: game.score,
+        best: game.best,
+        over: game.over,
+        muted: game.muted,
+        phosphor: game.phosphor
+    }
 }
 
 function restore(text) {

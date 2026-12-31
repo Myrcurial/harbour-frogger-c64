@@ -45,7 +45,7 @@ Rectangle {
     function saveState() {
         state.muted = muted
         state.phosphor = phosphor
-        save(JSON.stringify(state))
+        save(JSON.stringify(Logic.serialize(state)))
     }
 
     function say(name) {
@@ -186,9 +186,21 @@ Rectangle {
         lastTick = now
         if (arcadeMode !== "playing") return
         var event = Logic.step(state, dt)
-        if (event === "") return
-        refresh(true)
-    }    Timer {
+        // Traffic scrolls every frame, so redraw each tick; only persist on a
+        // meaningful outcome (a death), never on the every-frame path.
+        if (event === "") {
+            refresh(false)
+        } else {
+            onStepEvent(event)
+            refresh(true)
+        }
+    }
+
+    function onStepEvent(event) {
+        if (event === "car") say("death")
+        else if (event === "water" || event === "edge") say("splash")
+    }
+    Timer {
         interval: 16
         repeat: true
         running: Qt.application.active
@@ -395,6 +407,20 @@ Rectangle {
                 }
                 border.color: screen.look.dim
                 border.width: 1
+            }
+        }
+
+        Repeater {
+            model: screen.state.entities
+            delegate: Rectangle {
+                x: { screen.revision; return Logic.entityX(modelData.lane, modelData.slot) }
+                y: Logic.HEIGHT - (modelData.lane.row + 1) * Logic.ROW_H
+                        + (Logic.ROW_H - Logic.KIND_H[modelData.lane.kind]) / 2
+                width: modelData.lane.ew
+                height: Logic.KIND_H[modelData.lane.kind]
+                color: modelData.lane.color
+                border.color: Qt.darker(modelData.lane.color, 1.5)
+                border.width: 2
             }
         }
 

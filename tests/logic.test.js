@@ -2,7 +2,7 @@ const assert = require("assert")
 const fs = require("fs")
 const path = require("path")
 const source = fs.readFileSync(path.join(__dirname, "../qml/js/logic.js"), "utf8").replace(".pragma library", "")
-const L = new Function(source + "; return { createGame, resetGame, hop, frogX, frogY, restore, laneAt, makeHomes, clampInt, step, WIDTH, HEIGHT, COLS, ROWS, CELL_W, ROW_H, START_ROW, HOME_ROW, MEDIAN_ROW, ROAD_FIRST, ROAD_LAST, RIVER_FIRST, RIVER_LAST, FROG_W, FROG_H, START_COL, HOMES, HOME_COLS, LANES }")()
+const L = new Function(source + "; return { createGame, resetGame, hop, frogX, frogY, restore, laneAt, makeHomes, clampInt, step, die, serialize, spawnTraffic, spawnEntities, entityX, KIND_W, KIND_H, WIDTH, HEIGHT, COLS, ROWS, CELL_W, ROW_H, START_ROW, HOME_ROW, MEDIAN_ROW, ROAD_FIRST, ROAD_LAST, RIVER_FIRST, RIVER_LAST, FROG_W, FROG_H, START_COL, HOMES, HOME_COLS, LANES }")()
 
 // --- fresh game shape ---
 let game = L.createGame()
@@ -60,7 +60,7 @@ assert.ok(fy >= 0 && fy + L.FROG_H <= L.HEIGHT)
 game.frogRow = L.HOME_ROW
 assert.ok(L.frogY(game) < fy, "a higher row sits higher on screen")
 
-// --- step is a no-op placeholder until the core-loop phase ---
+// --- step keeps the frog safe on the start row (no traffic lives there) ---
 game = L.createGame()
 assert.strictEqual(L.step(game, 0.016), "")
 
@@ -108,5 +108,82 @@ assert.strictEqual(reset.best, 500)
 assert.strictEqual(reset.level, 1)
 assert.strictEqual(reset.muted, true)
 assert.strictEqual(reset.phosphor, true)
+
+// --- traffic covers every moving lane, with a track that clears the court ---
+game = L.createGame()
+let movingLanes = 0
+let totalEntities = 0
+for (const lane of L.LANES) {
+    if (lane.type === "road" || lane.type === "river") {
+        movingLanes++
+        totalEntities += lane.count
+    }
+}
+assert.strictEqual(game.traffic.length, movingLanes)
+assert.strictEqual(game.entities.length, totalEntities)
+for (const t of game.traffic) {
+    assert.ok(t.gap > t.ew, "entities within a lane do not overlap")
+    assert.ok(t.gap * t.count > L.WIDTH + t.ew, "the lane track clears the court")
+    assert.ok(t.scroll >= 0 && t.scroll < t.gap * t.count, "scroll stays on the track")
+}
+
+// --- step scrolls traffic and keeps the frog safe on the start row ---
+game = L.createGame()
+const scrollBefore = game.traffic.map(t => t.scroll)
+assert.strictEqual(L.step(game, 0.5), "")
+let scrolled = false
+for (let i = 0; i < game.traffic.length; i++) {
+    if (game.traffic[i].scroll !== scrollBefore[i]) { scrolled = true; break }
+}
+assert.ok(scrolled, "traffic scrolls with step")
+
+// --- a car kills the frog on the road and respawns it ---
+game = L.createGame()
+game.frogRow = L.ROAD_FIRST
+game.frogCol = L.START_COL
+game.traffic[0].scroll = 195
+assert.strictEqual(L.step(game, 0.016), "car")
+assert.strictEqual(game.frogRow, L.START_ROW)
+assert.strictEqual(game.frogCol, L.START_COL)
+assert.strictEqual(game.frogDrift, 0)
+
+// --- open water drowns the frog ---
+game = L.createGame()
+game.frogRow = L.RIVER_FIRST
+game.frogCol = L.START_COL
+game.traffic[5].scroll = 100
+assert.strictEqual(L.step(game, 0.016), "water")
+assert.strictEqual(game.frogRow, L.START_ROW)
+
+// --- the frog rides a log and drifts with it ---
+game = L.createGame()
+game.frogRow = L.RIVER_FIRST
+game.frogCol = L.START_COL
+game.traffic[5].scroll = 8
+assert.strictEqual(L.step(game, 0.1), "")
+assert.ok(game.frogDrift > 0, "the frog drifts downstream with the log")
+
+// --- a log carries the frog off the court ---
+game = L.createGame()
+game.frogRow = L.RIVER_FIRST
+game.frogCol = L.COLS - 1
+game.frogDrift = 60
+assert.ok(L.frogX(game) > L.WIDTH)
+assert.strictEqual(L.step(game, 0.016), "edge")
+assert.strictEqual(game.frogRow, L.START_ROW)
+assert.strictEqual(game.frogDrift, 0)
+
+// --- serialize omits ephemeral traffic; restore rebuilds it ---
+game = L.createGame()
+game.score = 120
+const blob = JSON.parse(JSON.stringify(L.serialize(game)))
+assert.strictEqual(blob.score, 120)
+assert.strictEqual(blob.traffic, undefined)
+assert.strictEqual(blob.entities, undefined)
+assert.strictEqual(blob.frogDrift, undefined)
+const revived = L.restore(JSON.stringify(L.serialize(game)))
+assert.strictEqual(revived.traffic.length, game.traffic.length)
+assert.strictEqual(revived.entities.length, game.entities.length)
+assert.strictEqual(revived.frogDrift, 0)
 
 console.log("logic: all checks passed")
