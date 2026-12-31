@@ -140,6 +140,30 @@ Item {
             verify(game.arcadeMode !== "playing")
         }
 
+        // The full arcade cycle: the last life ends the run, Key 6 drops in a
+        // quarter, and the next start spends it for a fresh three-lives game.
+        function test_game_over_returns_to_credits() {
+            reset()
+            game.credits = 0
+            game.state.lives = 1
+            game.state.frogRow = 7
+            game.state.frogCol = 6
+            game.state.frogDrift = 300
+            game.tick()
+            verify(game.state.over)
+            compare(game.state.lives, 0)
+            compare(game.arcadeMode, "over")
+            keyClick(Qt.Key_6)
+            compare(game.credits, 1)
+            compare(game.arcadeMode, "ready")
+            keyClick(Qt.Key_0)
+            compare(game.arcadeMode, "playing")
+            compare(game.state.lives, 3)
+            compare(game.state.score, 0)
+            verify(!game.state.over)
+            compare(game.credits, 0)
+        }
+
         function test_screenshot() {
             reset()
             function capture(file) {
