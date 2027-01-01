@@ -47,20 +47,20 @@ var KIND_H = { car: 18, truck: 22, log: 20 }
 // pixels/second (negative = leftward). gap is the distance between successive
 // entities' left edges and count is how many share the lane; the lane track is
 // gap * count, kept longer than the court so an entity wraps off one side and
-// back on without a visible seam. Speeds, gaps and counts are first-pass
-// values — fairness tuning is a later phase.
+// back on without a visible seam. Speeds are tuned for the Callback 8020's
+// D-pad so a keypad player can time each hop; gaps and counts are first-pass.
 var LANES = [
     { row: 0,  type: "start" },
-    { row: 1,  type: "road",  speed: -70,  kind: "car",   color: "#d4453b", gap: 124, count: 5 },
-    { row: 2,  type: "road",  speed: 90,   kind: "car",   color: "#d4c345", gap: 116, count: 6 },
-    { row: 3,  type: "road",  speed: -110, kind: "truck", color: "#45d4d4", gap: 176, count: 4 },
-    { row: 4,  type: "road",  speed: 80,   kind: "car",   color: "#d445d4", gap: 124, count: 5 },
-    { row: 5,  type: "road",  speed: -95,  kind: "car",   color: "#8fd445", gap: 116, count: 6 },
+    { row: 1,  type: "road",  speed: -23,  kind: "car",   color: "#d4453b", gap: 124, count: 5 },
+    { row: 2,  type: "road",  speed: 30,   kind: "car",   color: "#d4c345", gap: 116, count: 6 },
+    { row: 3,  type: "road",  speed: -37,  kind: "truck", color: "#45d4d4", gap: 176, count: 4 },
+    { row: 4,  type: "road",  speed: 27,   kind: "car",   color: "#d445d4", gap: 124, count: 5 },
+    { row: 5,  type: "road",  speed: -32,  kind: "car",   color: "#8fd445", gap: 116, count: 6 },
     { row: 6,  type: "median" },
-    { row: 7,  type: "river", speed: 45,   kind: "log",   color: "#7a5230", gap: 150, count: 4 },
-    { row: 8,  type: "river", speed: -55,  kind: "log",   color: "#8f623a", gap: 156, count: 4 },
-    { row: 9,  type: "river", speed: 50,   kind: "log",   color: "#7a5230", gap: 150, count: 4 },
-    { row: 10, type: "river", speed: -48,  kind: "log",   color: "#8f623a", gap: 156, count: 4 },
+    { row: 7,  type: "river", speed: 23,   kind: "log",   color: "#7a5230", gap: 150, count: 4 },
+    { row: 8,  type: "river", speed: -28,  kind: "log",   color: "#8f623a", gap: 156, count: 4 },
+    { row: 9,  type: "river", speed: 25,   kind: "log",   color: "#7a5230", gap: 150, count: 4 },
+    { row: 10, type: "river", speed: -24,  kind: "log",   color: "#8f623a", gap: 156, count: 4 },
     { row: 11, type: "home" }
 ]
 

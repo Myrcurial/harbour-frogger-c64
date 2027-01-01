@@ -33,6 +33,23 @@ Item {
             compare(game.state.frogRow, row0)
         }
 
+        // The Callback 8020's inverted-T D-pad sends number keys, not arrow
+        // codes: 5 up, 8 down, 7 left, 9 right — the mapping 2048 uses.
+        function test_frog_hops_with_device_keys() {
+            reset()
+            var row0 = game.state.frogRow
+            var col0 = game.state.frogCol
+            keyClick(Qt.Key_5)
+            compare(game.state.frogRow, row0 + 1)
+            compare(game.state.frogCol, col0)
+            keyClick(Qt.Key_7)
+            compare(game.state.frogCol, col0 - 1)
+            keyClick(Qt.Key_9)
+            compare(game.state.frogCol, col0)
+            keyClick(Qt.Key_8)
+            compare(game.state.frogRow, row0)
+        }
+
         function test_hop_plays_sound() {
             reset()
             var played = []

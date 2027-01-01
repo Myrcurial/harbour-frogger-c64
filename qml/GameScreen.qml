@@ -286,16 +286,19 @@ Rectangle {
         }
         if (arcadeMode !== "playing" && key !== Qt.Key_2 && key !== Qt.Key_3
                 && key !== Qt.Key_NumberSign) return
-        if (key === Qt.Key_Up) {
+        // The Callback 8020's inverted-T D-pad sends number keys (5 up, 8 down,
+        // 7 left, 9 right) rather than arrow codes — the same mapping 2048 uses
+        // on the device, so a keyboard and the hardware D-pad both play.
+        if (key === Qt.Key_Up || key === Qt.Key_5) {
             event.accepted = true
             if (!event.isAutoRepeat) hopFrog(1, 0)
-        } else if (key === Qt.Key_Down) {
+        } else if (key === Qt.Key_Down || key === Qt.Key_8) {
             event.accepted = true
             if (!event.isAutoRepeat) hopFrog(-1, 0)
-        } else if (key === Qt.Key_Left) {
+        } else if (key === Qt.Key_Left || key === Qt.Key_7) {
             event.accepted = true
             if (!event.isAutoRepeat) hopFrog(0, -1)
-        } else if (key === Qt.Key_Right) {
+        } else if (key === Qt.Key_Right || key === Qt.Key_9) {
             event.accepted = true
             if (!event.isAutoRepeat) hopFrog(0, 1)
         } else if (key === Qt.Key_2) {
