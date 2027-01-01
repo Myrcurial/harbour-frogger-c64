@@ -12,7 +12,7 @@
 
 Name:       harbour-frogger-c64
 Summary:    Retro C64-style Frogger
-Version:    0.1.3
+Version:    1.0.1
 Release:    1
 License:    MIT and OFL-1.1
 URL:        https://github.com/Myrcurial/harbour-frogger-c64
