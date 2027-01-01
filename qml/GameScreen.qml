@@ -161,15 +161,6 @@ Rectangle {
         }
     }
 
-    function addLifeKey() {
-        state.lives = Math.min(9, state.lives + 1)
-        notice = "EXTRA LIFE"
-        noticeTimer.restart()
-        say("coin")
-        confirmNew = false
-        refresh(true)
-    }
-
     function laneColor(row) {
         var lane = Logic.laneAt(row)
         var type = lane ? lane.type : "start"
@@ -277,11 +268,6 @@ Rectangle {
             event.accepted = true
             arcadeMode = returnMode
             pauseAttract = false
-            return
-        }
-        if (key === Qt.Key_5) {
-            event.accepted = true
-            if (!event.isAutoRepeat) addLifeKey()
             return
         }
         if (arcadeMode === "over") {
@@ -421,10 +407,15 @@ Rectangle {
             }
         }
 
+        // The model itself carries the revision (the same trick Breakout uses
+        // for its bricks) so the Repeater rebuilds every tick. A delegate-level
+        // binding does not re-evaluate on a revision bump in this Qt, so the
+        // scroll would otherwise be frozen; entityX below reads each lane's
+        // live scroll when the delegate is (re)created.
         Repeater {
-            model: screen.state.entities
+            model: { screen.revision; return screen.state.entities.slice(0) }
             delegate: Rectangle {
-                x: { screen.revision; return Logic.entityX(modelData.lane, modelData.slot) }
+                x: Logic.entityX(modelData.lane, modelData.slot)
                 y: Logic.HEIGHT - (modelData.lane.row + 1) * Logic.ROW_H
                         + (Logic.ROW_H - Logic.KIND_H[modelData.lane.kind]) / 2
                 width: modelData.lane.ew
