@@ -423,8 +423,11 @@ Rectangle {
                         + (Logic.ROW_H - Logic.KIND_H[modelData.lane.kind]) / 2
                 width: modelData.lane.ew
                 height: Logic.KIND_H[modelData.lane.kind]
-                color: modelData.lane.color
-                border.color: Qt.darker(modelData.lane.color, 1.5)
+                // Phosphor mode repaints traffic in the palette (the SI and
+                // Breakout convention); lane.color is the full-colour C64 look.
+                color: screen.phosphor ? screen.look.ink : modelData.lane.color
+                border.color: screen.phosphor ? Qt.darker(screen.look.ink, 1.5)
+                        : Qt.darker(modelData.lane.color, 1.5)
                 border.width: 2
             }
         }
